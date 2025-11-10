@@ -8,15 +8,15 @@ class URL:
         self.scheme, url = url.split("://", 1)
         assert self.scheme in ["http", "https"]
 
-        if self.scheme == "http":
-            self.port = 80
-        elif self.scheme == "https":
-            self.port = 443    
-
         if "/" not in url:
             url = url + "/"
         self.host, url = url.split("/", 1)
         self.path = "/" + url
+
+        if self.scheme == "http":
+            self.port = 80
+        elif self.scheme == "https":
+            self.port = 443    
 
         if ":" in self.host:
             self.host, port = self.host.split(":", 1)
@@ -47,7 +47,8 @@ class URL:
         response_headers = {}
         while True:
             line = response.readline()
-            if line == "\r\n": break
+            if line == "\r\n": 
+                break
             header, value = line.split(":", 1)
             response_headers[header.casefold()] = value.strip()
 
@@ -58,7 +59,8 @@ class URL:
         s.close()
         return content
 
-def show(body):
+def lex(body):
+    text = ""
     in_tag = False
     for c in body:
         if c == "<":
@@ -66,13 +68,27 @@ def show(body):
         elif c == ">":
             in_tag = False
         elif not in_tag:
-            print(c, end="")
+            text += c
+    
+    return text
 
-def load(url):
-    body = url.request()
-    show(body)
+
 
 WIDTH, HEIGHT = 800, 600
+HSTEP, VSTEP = 13, 18
+
+SCROLL_STEP = 100
+
+def layout(text):
+    display_list = []
+    cursor_x, cursor_y = HSTEP, VSTEP
+    for c in text:
+        display_list.append((cursor_x, cursor_y, c))
+        cursor_x += HSTEP
+        if cursor_x >= WIDTH - HSTEP:
+            cursor_y += VSTEP
+            cursor_x = HSTEP
+    return display_list
 
 class Browser:
     def __init__(self):
@@ -83,12 +99,25 @@ class Browser:
             height=HEIGHT
         )
         self.canvas.pack()
+        self.scroll = 0
+        self.window.bind("<Down>", self.scrolldown)
 
     def load(self, url):
-        self.canvas.create_rectangle(10, 20, 400, 300)
-        self.canvas.create_oval(100, 100, 150, 150)
-        self.canvas.create_text(200, 150, text="Hi!")
+        body = url.request()
+        text = lex(body)
+        self.display_list = layout(text)
+        self.draw()
+   
+    def draw(self):
+        self.canvas.delete("all")
+        for x, y, c in self.display_list:
+            if y > self.scroll + HEIGHT: continue
+            if y + VSTEP < self.scroll: continue
+            self.canvas.create_text(x, y - self.scroll, text=c)
 
+    def scrolldown(self, e):
+        self.scroll += SCROLL_STEP
+        self.draw()
 
 if __name__ == "__main__":
     import sys
